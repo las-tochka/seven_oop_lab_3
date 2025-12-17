@@ -120,10 +120,16 @@ void fight_menu(set_t& npcs, std::unordered_set<std::string>& names) {
     }
     std::cout << "Enter fight distance: ";
     int dist = read_int();
-    auto before = npcs.size();
-    npcs = fight(npcs, dist);
-    rebuild_name_set(npcs, names);
-    std::cout << "Killed: " << (before - npcs.size()) << ", survivors: " << npcs.size() << "\n";
+    size_t alive_before = 0;
+    for (auto& npc : npcs) {
+        if (!npc->isDead()) ++alive_before;
+    }
+    fight(npcs, dist);
+    size_t alive_after = 0;
+    for (auto& npc : npcs) {
+        if (!npc->isDead()) ++alive_after;
+    }
+    std::cout << "Killed: " << (alive_before - alive_after) << ", survivors: " << alive_after << "\n";
 }
 } // namespace
 

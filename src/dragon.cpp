@@ -8,28 +8,36 @@ void Dragon::print()
     std::cout << *this;
 }
 
-bool Dragon::fight(std::shared_ptr<NPC> other) {
-    if (auto princess = std::dynamic_pointer_cast<Princess>(other)) {
-        princess->die();
-        fight_notify(princess, true);
-        return true; // dragon eats princess
-    }
-    if (std::dynamic_pointer_cast<Knight>(other)) {
-        die();
-        // логируем победу рыцаря, а не поражение дракона
-        auto self = shared_from_this();
-        other->fight_notify(self, true);
-        return false;
-    }
-    if (std::dynamic_pointer_cast<Dragon>(other)) {
-        other->die();
-        fight_notify(other, true); // dragon kills dragon
-        return true;
-    }
-    // no conflict with other types
+bool Dragon::accept(AttackVisitor& visitor) {
+    return visitor.visit(*this);
+}
+
+std::unique_ptr<AttackVisitor> Dragon::create_visitor() {
+    return std::make_unique<AttackVisitor>(std::static_pointer_cast<Dragon>(shared_from_this()));
+}
+
+// Double dispatch fight methods - БЕЗ dynamic_cast!
+bool Dragon::fight(std::shared_ptr<Dragon> other) {
+    // Dragon убивает Dragon
+    other->die();
+    fight_notify(other, true);
+    return true;
+}
+
+bool Dragon::fight(std::shared_ptr<Knight> other) {
+    // Dragon проигрывает Knight
+    die();
+    auto self = shared_from_this();
+    other->fight_notify(self, true);
     return false;
 }
 
+bool Dragon::fight(std::shared_ptr<Princess> other) {
+    // Dragon убивает Princess
+    other->die();
+    fight_notify(other, true);
+    return true;
+}
 
 void Dragon::save(std::ostream &os) 
 {

@@ -1,4 +1,5 @@
 #include <cmath>
+#include "visitor.h" 
 
 inline void save(const set_t& npcs, const std::string& filename)
 {
@@ -42,7 +43,7 @@ std::ostream &operator<<(std::ostream &os, const set_t &array)
 
 
 
-set_t fight(set_t& current, int distance) {
+void fight(set_t& current, int distance) {
     for (size_t i = 0; i < current.size(); ++i) {
         if (current[i]->isDead()) continue;
 
@@ -54,16 +55,10 @@ set_t fight(set_t& current, int distance) {
             auto attacker = current[i];
             auto defender = current[j];
 
-            AttackVisitor visitor(attacker);
-            defender->accept(visitor); // attack via visitor
+            auto visitor = attacker->create_visitor();
+            if (visitor) {
+                defender->accept(*visitor);
+            }
         }
     }
-
-    set_t survivors;
-    survivors.reserve(current.size());
-    for (auto &npc : current) {
-        if (!npc->isDead())
-            survivors.push_back(npc);
-    }
-    return survivors;
 }

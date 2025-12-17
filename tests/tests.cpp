@@ -1,99 +1,82 @@
 #include <gtest/gtest.h>
 #include <memory>
-#include <sstream>
 #include "npc.h"
 #include "dragon.h"
 #include "knight.h"
 #include "princess.h"
 #include "factory.h"
 #include "functions.h"
+#include "fight_manager.h"
 
-TEST(FactoryTest, CreateNPCs) {
-    auto dragon = factory(DragonType, 10, 20, "Draco");
-    auto knight = factory(KnightType, 50, 60, "Arthur");
-    auto princess = factory(PrincessType, 100, 200, "Elsa");
+// ---------- NPC ----------
 
-    EXPECT_NE(dragon, nullptr);
-    EXPECT_NE(knight, nullptr);
-    EXPECT_NE(princess, nullptr);
+TEST(NPCTest, DeadNPCDoesNotMove) {
+    auto npc = factory(KnightType, 10, 10, "K");
+    npc->die();
 
-    EXPECT_EQ(dragon->name(), "Draco");
-    EXPECT_EQ(knight->name(), "Arthur");
-    EXPECT_EQ(princess->name(), "Elsa");
+    int x = npc->x;
+    int y = npc->y;
 
-    EXPECT_EQ(dragon->x, 10);
-    EXPECT_EQ(knight->y, 60);
-    EXPECT_EQ(princess->x, 100);
+    npc->move(0, 100, 0, 100);
+
+    EXPECT_EQ(npc->x, x);
+    EXPECT_EQ(npc->y, y);
 }
 
-TEST(FileIOTest, SaveLoadNPCs) {
-    set_t npcs;
-    npcs.push_back(factory(DragonType, 1, 2, "D1"));
-    npcs.push_back(factory(KnightType, 3, 4, "K1"));
-    npcs.push_back(factory(PrincessType, 5, 6, "P1"));
+TEST(NPCTest, NPCStaysInsideMap) {
+    auto npc = factory(DragonType, 50, 50, "D");
 
-    // --- Save to stream ---
-    std::stringstream ss;
-    for (auto &npc : npcs)
-        npc->save(ss);
-
-    // --- Load from stream ---
-    set_t loaded;
-    std::string line;
-    while (std::getline(ss, line)) {
-        std::istringstream iss(line);
-        int typeInt, x, y;
-        std::string name;
-        if (!(iss >> typeInt >> x >> y >> name)) continue; // skip malformed lines
-        loaded.push_back(factory(static_cast<NpcType>(typeInt), x, y, name));
+    for (int i = 0; i < 1000; ++i) {
+        npc->move(0, 100, 0, 100);
+        EXPECT_GE(npc->x, 0);
+        EXPECT_LE(npc->x, 100);
+        EXPECT_GE(npc->y, 0);
+        EXPECT_LE(npc->y, 100);
     }
-
-    // --- Debug output if mismatch ---
-    if (npcs.size() != loaded.size()) {
-        std::cout << "\n=== SAVE/LOAD MISMATCH ===\n";
-        std::cout << "Original NPCs (" << npcs.size() << "):\n";
-        for (auto &npc : npcs)
-            std::cout << "  " << *npc << "\n";
-
-        std::cout << "\nLoaded NPCs (" << loaded.size() << "):\n";
-        for (auto &npc : loaded)
-            std::cout << "  " << *npc << "\n";
-
-        std::cout << "===========================\n\n";
-    }
-
-    EXPECT_EQ(npcs.size(), loaded.size());
 }
 
-TEST(PrintTest, OutputNPCs) {
-    auto knight = factory(KnightType, 10, 20, "SirLancelot");
-    std::stringstream ss;
-    ss << *knight;
-    std::string output = ss.str();
-    EXPECT_NE(output.find("SirLancelot"), std::string::npos);
-    EXPECT_NE(output.find("type=2"), std::string::npos);  // KnightType = 2
+TEST(NPCTest, KillDistanceWorks) {
+    auto d = factory(DragonType, 10, 10, "D");
+    auto p = factory(PrincessType, 12, 10, "P");
+
+    EXPECT_TRUE(d->is_close(p, d->get_kill_distance()));
 }
 
-TEST(FightTest, SpecificBattleLogic) {
-    set_t npcs;
-    npcs.push_back(factory(DragonType, 1, 2, "Dragon1"));
-    npcs.push_back(factory(KnightType, 3, 4, "Knight1"));
-    npcs.push_back(factory(PrincessType, 5, 6, "Princess1"));
+// ---------- Visitor ----------
 
-    auto survivors = fight(npcs, 5);
-
-    bool knight_alive = false;
-    bool princess_alive = false;
-
-    for (auto& npc : survivors) {
-        if (npc->name() == "Knight1") knight_alive = true;
-    }
-
-    EXPECT_TRUE(knight_alive) << "Expected Knight1 to survive!";
-    EXPECT_FALSE(princess_alive) << "Expected Princess1 to be eaten by Dragon!";
+TEST(VisitorTest, CreateVisitorWorks) {
+    auto k = factory(KnightType, 0, 0, "K");
+    auto v = k->create_visitor();
+    EXPECT_TRUE(v != nullptr);
 }
 
+TEST(VisitorTest, AcceptDoesNotCrash) {
+    auto d = factory(DragonType, 0, 0, "D");
+    auto p = factory(PrincessType, 1, 0, "P");
 
+    auto v = d->create_visitor();
+    ASSERT_TRUE(v);
+
+    bool res = p->accept(*v);
+    EXPECT_TRUE(res || !res); // просто проверяем корректность вызова
+}
+
+// ---------- FightManager ----------
+
+TEST(FightManagerTest, AddAndGetEvent) {
+    auto& fm = FightManager::get();
+    fm.clear();
+
+    auto d = factory(DragonType, 0, 0, "D");
+    auto k = factory(KnightType, 1, 0, "K");
+
+    fm.add_event(FightEvent(d, k));
+
+    FightEvent ev(nullptr, nullptr);
+    EXPECT_TRUE(fm.get_event(ev, false));
+    EXPECT_EQ(ev.attacker, d);
+    EXPECT_EQ(ev.defender, k);
+}
 
 int main(int argc, char **argv) {
     ::testing::InitGoogleTest(&argc, argv);

@@ -4,13 +4,14 @@ project(npc_fight)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-set(SOURCES
+set(SIMULATION_SOURCES
     src/npc.cpp
     src/dragon.cpp
     src/knight.cpp
     src/princess.cpp
     src/visitor.cpp
-    main.cpp
+    src/simulation.cpp
+    simulation_main.cpp
 )
 
 set(HEADERS
@@ -20,10 +21,13 @@ set(HEADERS
     include/princess.h
     include/visitor.h
     include/factory.h
+    include/simulation.h
+    include/fight_manager.h
 )
 
-add_executable(npc_fight ${SOURCES} ${HEADERS})
-target_include_directories(npc_fight PRIVATE include)
+add_executable(simulation ${SIMULATION_SOURCES} ${HEADERS})
+target_include_directories(simulation PRIVATE include)
+target_link_libraries(simulation pthread)
 
 enable_testing()
 find_package(GTest REQUIRED)

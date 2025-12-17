@@ -1,7 +1,7 @@
 #pragma once
 #include <memory>
 
-// class NPC;
+// Forward declarations
 class Dragon;
 class Knight;
 class Princess;
@@ -16,11 +16,19 @@ public:
 
 class AttackVisitor : public Visitor {
 private:
-    std::shared_ptr<class NPC> attacker_;
+    // Храним attacker как конкретные типы - БЕЗ dynamic_cast!
+    std::shared_ptr<Dragon> dragon_attacker_;
+    std::shared_ptr<Knight> knight_attacker_;
+    std::shared_ptr<Princess> princess_attacker_;
     
 public:
-    explicit AttackVisitor(std::shared_ptr<NPC> attacker)
-        : attacker_(std::move(attacker)) {}
+    // Перегрузка конструкторов для каждого типа attacker - двойная диспетчеризация
+    explicit AttackVisitor(std::shared_ptr<Dragon> attacker);
+    explicit AttackVisitor(std::shared_ptr<Knight> attacker);
+    explicit AttackVisitor(std::shared_ptr<Princess> attacker);
+    
+    // Двойная диспетчеризация: visit() знает тип defender, 
+    // а attacker известен через поля класса (без dynamic_cast!)
     bool visit(Dragon& dragon) override;
     bool visit(Knight& knight) override;
     bool visit(Princess& princess) override;
