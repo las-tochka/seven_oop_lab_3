@@ -1,17 +1,18 @@
 cmake_minimum_required(VERSION 3.10)
 project(npc_fight)
 
-set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-set(SIMULATION_SOURCES
+set(SIMULATION_COMMON_SOURCES
     src/npc.cpp
     src/dragon.cpp
     src/knight.cpp
     src/princess.cpp
     src/visitor.cpp
     src/simulation.cpp
-    simulation_main.cpp
+    src/simulation_threads.cpp
+    src/simulation_coroutine.cpp
 )
 
 set(HEADERS
@@ -23,11 +24,27 @@ set(HEADERS
     include/factory.h
     include/simulation.h
     include/fight_manager.h
+    include/coroutine.h
+    include/simulation_made.h
 )
 
-add_executable(simulation ${SIMULATION_SOURCES} ${HEADERS})
-target_include_directories(simulation PRIVATE include)
-target_link_libraries(simulation pthread)
+add_executable(simulation_threads
+    simulation_main.cpp
+    ${SIMULATION_COMMON_SOURCES}
+    ${HEADERS}
+)
+
+target_include_directories(simulation_threads PRIVATE include)
+target_link_libraries(simulation_threads pthread)
+
+add_executable(simulation_coroutine
+    coroutine_main.cpp
+    ${SIMULATION_COMMON_SOURCES}
+    ${HEADERS}
+)
+
+target_include_directories(simulation_coroutine PRIVATE include)
+target_link_libraries(simulation_coroutine pthread)
 
 enable_testing()
 find_package(GTest REQUIRED)

@@ -9,7 +9,7 @@ int main() {
     std::cout << "\nPress Enter to start...";
     std::cin.get();
     
-    GameSimulation simulation;
+    GameSimulation simulation(SimulationMode::Threads);
     simulation.run();
     
     return 0;

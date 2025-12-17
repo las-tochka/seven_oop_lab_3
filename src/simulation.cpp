@@ -8,10 +8,13 @@
 #include <cstdlib>
 #include <ctime>
 
-GameSimulation::GameSimulation() {
+GameSimulation::GameSimulation(SimulationMode mode)
+    : mode_(mode)
+{
     std::srand(std::time(nullptr));
     generate_random_npcs();
 }
+
 
 GameSimulation::~GameSimulation() {
     stop();
@@ -21,14 +24,10 @@ void GameSimulation::generate_random_npcs() {
     std::unique_lock<std::shared_mutex> lock(npcs_mutex_);
     
     for (int i = 0; i < NUM_NPCS; ++i) {
-        // Случайный тип NPC
         NpcType type = static_cast<NpcType>((rand() % 3) + 1);
-        
-        // Случайные координаты
         int x = rand() % (MAP_MAX_X - MAP_MIN_X + 1) + MAP_MIN_X;
         int y = rand() % (MAP_MAX_Y - MAP_MIN_Y + 1) + MAP_MIN_Y;
         
-        // Уникальное имя
         std::string name = "NPC_" + std::to_string(i);
         
         auto npc = factory(type, x, y, name);
@@ -39,8 +38,6 @@ void GameSimulation::generate_random_npcs() {
 }
 
 bool GameSimulation::can_kill(std::shared_ptr<NPC> attacker, std::shared_ptr<NPC> defender) const {
-    // Используем Visitor pattern для проверки - создаем visitor и проверяем через accept
-    // Это предварительная проверка перед добавлением в очередь
     auto visitor = attacker->create_visitor();
     if (visitor) {
         return defender->accept(*visitor);
@@ -50,28 +47,23 @@ bool GameSimulation::can_kill(std::shared_ptr<NPC> attacker, std::shared_ptr<NPC
 
 void GameSimulation::movement_thread_func() {
     while (running_) {
-        // Получаем список NPC для чтения
         set_t npcs_copy;
         {
             std::shared_lock<std::shared_mutex> read_lock(npcs_mutex_);
-            npcs_copy = npcs_; // Копируем shared_ptr, не сами объекты
+            npcs_copy = npcs_;
         }
-        
-        // Перемещаем всех живых NPC (изменение координат безопасно без блокировки списка)
         for (auto& npc : npcs_copy) {
             if (!npc->isDead()) {
                 npc->move(MAP_MIN_X, MAP_MAX_X, MAP_MIN_Y, MAP_MAX_Y);
             }
         }
         
-        // Проверяем расстояние убийства и создаем задачи для боев
         for (size_t i = 0; i < npcs_copy.size(); ++i) {
             if (npcs_copy[i]->isDead()) continue;
             
             for (size_t j = i + 1; j < npcs_copy.size(); ++j) {
                 if (npcs_copy[j]->isDead()) continue;
                 
-                // Проверяем расстояние убийства для обоих NPC
                 int kill_dist_i = npcs_copy[i]->get_kill_distance();
                 int kill_dist_j = npcs_copy[j]->get_kill_distance();
                 int max_kill_dist = std::max(kill_dist_i, kill_dist_j);
@@ -152,7 +144,6 @@ void GameSimulation::fight_thread_func() {
 void GameSimulation::print_map() {
     std::lock_guard<std::mutex> cout_lock(cout_mutex_);
     
-    // Очистка экрана (для Windows и Linux)
     #ifdef _WIN32
     system("cls");
     #else
@@ -162,9 +153,8 @@ void GameSimulation::print_map() {
     std::cout << "\n=== GAME MAP ===" << std::endl;
     std::cout << "Map size: " << MAP_MAX_X << "x" << MAP_MAX_Y << std::endl;
     
-    // Создаем упрощенную карту (масштабированную для вывода)
-    const int DISPLAY_WIDTH = 50;
-    const int DISPLAY_HEIGHT = 50;
+    const int DISPLAY_WIDTH = 100;
+    const int DISPLAY_HEIGHT = 100;
     const int MAP_WIDTH = MAP_MAX_X - MAP_MIN_X + 1;
     const int MAP_HEIGHT = MAP_MAX_Y - MAP_MIN_Y + 1;
     const int SCALE_X = MAP_WIDTH / DISPLAY_WIDTH;
@@ -214,7 +204,6 @@ void GameSimulation::print_map() {
                   << " P:" << princess_count << ")" << std::endl;
     }
     
-    // Выводим карту
     std::cout << "\n";
     for (int y = 0; y < DISPLAY_HEIGHT; ++y) {
         for (int x = 0; x < DISPLAY_WIDTH; ++x) {
@@ -235,71 +224,13 @@ void GameSimulation::print_map() {
 }
 
 void GameSimulation::run() {
-    // Запускаем потоки
-    movement_thread_ = std::thread(&GameSimulation::movement_thread_func, this);
-    fight_thread_ = std::thread(&GameSimulation::fight_thread_func, this);
-    
-    auto start_time = std::chrono::steady_clock::now();
-    auto last_print_time = start_time;
-    
-    // Основной цикл - вывод карты раз в секунду
-    while (running_) {
-        auto current_time = std::chrono::steady_clock::now();
-        auto elapsed = std::chrono::duration_cast<std::chrono::seconds>(
-            current_time - start_time).count();
-        
-        // Проверяем, прошла ли секунда с последнего вывода
-        auto time_since_last_print = std::chrono::duration_cast<std::chrono::milliseconds>(
-            current_time - last_print_time).count();
-        
-        if (time_since_last_print >= 1000) {
-            print_map();
-            last_print_time = current_time;
-        }
-        
-        // Проверяем время игры
-        if (elapsed >= GAME_DURATION_SECONDS) {
-            running_ = false;
+    switch (mode_) {
+        case SimulationMode::Threads:
+            run_threads();
             break;
-        }
-        
-        std::this_thread::sleep_for(std::chrono::milliseconds(100));
-    }
-    
-    // Ожидаем завершения потоков
-    if (movement_thread_.joinable()) {
-        movement_thread_.join();
-    }
-    
-    if (fight_thread_.joinable()) {
-        fight_thread_.join();
-    }
-    
-    // Финальный вывод карты и списка выживших
-    print_map();
-    
-    {
-        std::lock_guard<std::mutex> cout_lock(cout_mutex_);
-        std::cout << "\n=== GAME OVER ===" << std::endl;
-        std::cout << "Survivors:" << std::endl;
-    }
-    
-    {
-        std::shared_lock<std::shared_mutex> read_lock(npcs_mutex_);
-        for (auto& npc : npcs_) {
-            if (!npc->isDead()) {
-                std::lock_guard<std::mutex> cout_lock(cout_mutex_);
-                std::cout << "  - " << npc->name() << " (" 
-                         << (npc->type_ == DragonType ? "Dragon" : 
-                             npc->type_ == KnightType ? "Knight" : "Princess")
-                         << ") at (" << npc->x << ", " << npc->y << ")" << std::endl;
-            }
-        }
-    }
-    
-    {
-        std::lock_guard<std::mutex> cout_lock(cout_mutex_);
-        std::cout << "=================" << std::endl;
+        case SimulationMode::Coroutine:
+            run_coroutine();
+            break;
     }
 }
 
