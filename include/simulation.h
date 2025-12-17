@@ -53,6 +53,25 @@ public:
     void run();
     void stop();
     void generate_random_npcs();
+
+    friend class GameSimulationTest;
+    friend class GameSimulationCoroutineTest;
+#ifdef UNIT_TEST
+public:
+    std::shared_mutex& get_npcs_mutex() { return npcs_mutex_; }
+    set_t& get_npcs() { return npcs_; }
+
+    static constexpr int MAP_MIN_X_TEST = MAP_MIN_X;
+    static constexpr int MAP_MAX_X_TEST = MAP_MAX_X;
+    static constexpr int MAP_MIN_Y_TEST = MAP_MIN_Y;
+    static constexpr int MAP_MAX_Y_TEST = MAP_MAX_Y;
+
+    bool test_can_kill(std::shared_ptr<NPC> a, std::shared_ptr<NPC> b) const {
+        return can_kill(a, b);
+    }
+
+    void test_print_map() { print_map(); }
+#endif
 };
 
 #endif // SIMULATION_H
